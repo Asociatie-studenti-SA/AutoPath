@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ro" data-type="software" data-radius="soft" data-buttons="solid" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="theme-color" content="#0d1015">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>RoadScan: Cartografiere și raportare defecte rutiere pe hartă</title>
+  <meta name="description" content="Aplicație web pentru raportarea în teren și plasarea pe hartă a semnelor, gropilor și marcajelor rutiere deteriorate, cu export GeoJSON.">
+  <meta property="og:title" content="RoadScan: Cartografiere defecte rutiere">
+  <meta property="og:description" content="Raportează din teren sau plasează liber puncte pe harta interactivă și exportă datele în format GeoJSON.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="icons/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400..700&family=Chivo+Mono:wght@400..500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css">
+  <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700);</script>
+</head>
+<body>
+  <a class="skip-link" href="#mainApp">Sari la aplicație</a>
+
+  <!-- Start screen (taste-skill software system: one screen, equal edges, live UI preview) -->
+  <section id="start" class="start" aria-labelledby="startTitle">
+    <div class="start-bar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><span></span></span>
+        <span class="brand-name">RoadScan</span>
+      </div>
+      <div class="start-bar-actions">
+        <button id="startMapQuickBtn" class="btn btn-secondary btn-compact" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/></svg>
+          <span>Deschide harta</span>
+          <span id="startSavedBadge" class="mono-pill" hidden>0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="start-stage" data-enter>
+      <div class="start-copy">
+        <p class="eyebrow">Inspecție rutieră teren · conform SR 1848 și CD 155</p>
+        <h1 id="startTitle">Cartografiază semne, gropi și marcaje direct pe hartă.</h1>
+        <p class="lead">Înregistrează degradările cu camera și poziția GPS în mers sau intră direct în modul demo ca să plasezi, să muți și să trasezi liber puncte pe harta interactivă.</p>
+
+        <div class="start-actions">
+          <button id="startBtn" class="btn btn-primary btn-lg" type="button">
+            <span>Pornește scanarea</span>
+            <svg class="m-arrow" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
+          </button>
+          <button id="demoMapBtn" class="btn btn-secondary btn-lg" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><path d="M12 6.5v5M9.5 9h5"/></svg>
+            <span>Mod demo pe hartă</span>
+          </button>
+        </div>
+
+        <div class="start-subactions">
+          <button id="demoSimBtn" class="text-link" type="button">Pornește simularea video (fără cameră)</button>
+          <span class="fact-meta">Stocare locală IndexedDB · export GeoJSON</span>
+        </div>
+      </div>
+
+      <!-- Live product preview frame (taste-skill app-frame) -->
+      <div class="preview-frame" role="img" aria-label="Previzualizare interfață RoadScan: hartă vectorială cu pini pe categorii și meniu rapid de raportare">
+        <div class="pf-top">
+          <span class="pf-status"><i class="dot-live"></i> Telemetrie GPS + Hartă OpenFreeMap</span>
+          <span class="pf-coords">44.4268° N, 26.1025° E</span>
+        </div>
+        <div class="pf-canvas">
+          <svg class="pf-roads" viewBox="0 0 520 300" aria-hidden="true">
+            <rect width="520" height="300" fill="#10151d"/>
+            <g stroke="rgba(238,241,245,0.06)" stroke-width="1">
+              <path d="M0 60h520M0 120h520M0 180h520M0 240h520"/>
+              <path d="M80 0v300M170 0v300M260 0v300M350 0v300M440 0v300"/>
+            </g>
+            <path d="M-20 250 C 90 230, 160 175, 250 148 S 410 95, 540 52" fill="none" stroke="#1e2736" stroke-width="26" stroke-linecap="round"/>
+            <path d="M120 -10 L 245 310" fill="none" stroke="#19212e" stroke-width="18"/>
+            <path d="M35 232 C 125 208, 182 162, 255 145 S 388 103, 470 72" fill="none" stroke="#2f80ed" stroke-width="2.5" stroke-dasharray="6 6"/>
+            <!-- Pins -->
+            <g transform="translate(112,198)">
+              <circle r="14" fill="rgba(255,106,61,0.2)"/>
+              <circle r="7" fill="#ff6a3d" stroke="#eef1f5" stroke-width="2"/>
+            </g>
+            <g transform="translate(252,146)">
+              <circle r="16" fill="rgba(255,184,0,0.22)"/>
+              <circle r="8" fill="#ffb800" stroke="#eef1f5" stroke-width="2"/>
+            </g>
+            <g transform="translate(388,98)">
+              <circle r="14" fill="rgba(56,189,248,0.2)"/>
+              <circle r="7" fill="#38bdf8" stroke="#eef1f5" stroke-width="2"/>
+            </g>
+          </svg>
+
+          <div class="pf-legend">
+            <div class="pf-tag"><i style="background:#ffb800"></i><span>Semne</span><b>SR 1848-1</b></div>
+            <div class="pf-tag"><i style="background:#ff6a3d"></i><span>Gropi</span><b>CD 155</b></div>
+            <div class="pf-tag"><i style="background:#38bdf8"></i><span>Marcaje</span><b>SR 1848-7</b></div>
+          </div>
+
+          <div class="pf-mini-menu" aria-hidden="true">
+            <div class="pf-pills">
+              <span>Mică</span>
+              <span class="is-active">Medie</span>
+              <span>Mare</span>
+            </div>
+            <div class="pf-fab">+</div>
+          </div>
+        </div>
+        <div class="pf-foot">
+          <span>Click pe hartă pentru puncte libere</span>
+          <span>Trage pinii · Trasează rute · Export GeoJSON</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main id="mainApp" class="workspace">
+    <!-- Camera feed (or simulated road when no camera is available) -->
+    <video id="cam" playsinline muted autoplay></video>
+    <canvas id="sim"></canvas>
+    <div id="pausedBanner" class="paused-banner" hidden>Scanare în pauză</div>
+
+    <!-- Top Scanner HUD -->
+    <header id="scannerHud" class="hud">
+      <button id="scanToggle" class="chip chip-btn chip-rec" type="button" aria-pressed="true">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="scanLabel">Scanare activă</span>
+      </button>
+      <div class="chip" id="gpsChip" role="status" aria-live="polite">
+        <span class="gps-dot" aria-hidden="true"></span>
+        <span id="gpsLabel" class="mono">GPS…</span>
+      </div>
+      <div class="chip chip-speed">
+        <b id="speed" class="mono">0</b><small>km/h</small>
+      </div>
+      <span id="simBadge" class="chip chip-sim" hidden>Simulare video</span>
+
+      <div class="spacer"></div>
+
+      <button id="hudDemoBtn" class="chip chip-btn chip-demo" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><path d="M12 6.5v5M9.5 9h5"/></svg>
+        <span>Demo hartă</span>
+      </button>
+
+      <button id="hudMapBtn" class="chip chip-btn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/></svg>
+        <span>Hartă</span>
+      </button>
+
+      <button id="reportsBtn" class="chip chip-btn chip-count" type="button" aria-label="Lista de rapoarte">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+        <b id="count" class="mono">0</b>
+      </button>
+    </header>
+
+    <!-- Report menu (bottom-right): FAB -> categories (vertical) -> conditions (horizontal) -->
+    <nav id="menu" class="menu" aria-label="Raportare defect"></nav>
+
+    <!-- Full Interactive Map Screen (MapLibre GL + OpenFreeMap + Freeform Demo Waypoints) -->
+    <section id="mapView" class="map-view" aria-label="Hartă defecte și puncte" hidden>
+      <div id="mapCanvas" class="map-canvas"></div>
+
+      <!-- Map Top Bar -->
+      <div class="map-topbar">
+        <button id="mapBackBtn" class="chip chip-btn" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10H5M9 6l-4 4 4 4"/></svg>
+          <span>Cameră</span>
+        </button>
+
+        <button id="mapDemoToggle" class="chip chip-btn chip-demo-toggle" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><path d="M12 6.5v5M9.5 9h5"/></svg>
+          <span id="mapDemoToggleLabel">Mod demo: Plasează puncte</span>
+        </button>
+
+        <div class="chip map-summary-chip">
+          <span id="mapVisibleCount" class="mono">0 pe hartă</span>
+          <span id="mapRouteDist" class="route-dist mono" hidden>· 0.00 km</span>
+        </div>
+
+        <div class="spacer"></div>
+
+        <div id="mapFilters" class="map-filters" role="group" aria-label="Filtrare categorii"></div>
+
+        <button id="mapDrawerBtn" class="chip chip-btn" type="button" aria-label="Deschide lista și exportul">
+          <span>Export / Listă</span>
+        </button>
+      </div>
+
+      <!-- Map Right Controls -->
+      <div class="map-rail" role="group" aria-label="Controale hartă">
+        <button id="zoomInBtn" class="rail-btn" type="button" aria-label="Mărește harta">+</button>
+        <button id="zoomOutBtn" class="rail-btn" type="button" aria-label="Micșorează harta">−</button>
+        <button id="locateMeBtn" class="rail-btn rail-btn-text" type="button" aria-label="Centrează pe poziția curentă">
+          <i class="me-dot" aria-hidden="true"></i><span>Eu</span>
+        </button>
+        <button id="fitAllBtn" class="rail-btn rail-btn-text" type="button" aria-label="Cuprinde toate punctele">
+          <span>Toate</span>
+        </button>
+      </div>
+
+      <!-- Empty map hint (only when 0 points and not in demo mode) -->
+      <div id="mapEmptyHint" class="map-empty" hidden>
+        <p>Niciun punct pe hartă încă.</p>
+        <button id="mapEmptyDemoBtn" class="btn btn-primary" type="button">Activează modul demo și plasează puncte</button>
+      </div>
+
+      <!-- Bottom Stack: Selected Pin Card + Demo Waypoint Studio Dock (collision-free at all widths) -->
+      <div class="map-bottom-stack">
+        <article id="mapCard" class="map-card" aria-label="Detalii punct selectat" hidden>
+          <div class="map-card-media">
+            <img id="cardImg" src="" alt="Captură raport" width="136" height="90">
+          </div>
+          <div class="map-card-body">
+            <div class="map-card-head">
+              <span id="cardDot" class="cat-dot" aria-hidden="true"></span>
+              <h3 id="cardTitle">Groapă · Medie</h3>
+            </div>
+            <p id="cardTime" class="map-card-meta"></p>
+            <p id="cardCoords" class="map-card-meta mono"></p>
+            <div class="map-card-actions">
+              <a id="cardNavLink" class="btn btn-primary btn-sm" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Navighează</a>
+              <button id="cardDeleteBtn" class="btn btn-secondary btn-sm" type="button">Șterge</button>
+            </div>
+          </div>
+          <button id="cardCloseBtn" class="icon-btn card-close" type="button" aria-label="Închide detaliile">✕</button>
+        </article>
+
+        <!-- Demo Waypoint Placement Dock -->
+        <div id="demoDock" class="demo-dock" role="region" aria-label="Panou plasare puncte demo" hidden>
+          <div class="demo-dock-top">
+            <div class="demo-hint">
+              <span class="demo-live-badge">Demo activ</span>
+              <span id="demoHintText">Atinge orice loc pe hartă pentru a plasa un punct · Trage un pin existent ca să-l muți</span>
+            </div>
+            <div class="demo-quick-btns">
+              <button id="demoBrushBtn" class="dock-pill" type="button" aria-pressed="false" title="Trage pe hartă pentru a înșira puncte automat pe traseu">
+                <span>Trasează la tragere</span>
+              </button>
+              <button id="demoRouteBtn" class="dock-pill" type="button" aria-pressed="true" title="Unește punctele în ordinea plasării">
+                <span>Linie traseu</span>
+              </button>
+              <button id="demoSeedBtn" class="dock-pill" type="button" title="Plasează automat 5 puncte demonstrative în zona vizibilă">
+                <span>+5 în zonă</span>
+              </button>
+              <button id="demoUndoBtn" class="dock-pill" type="button" aria-label="Anulează ultimul punct">
+                <span>Anulează</span>
+              </button>
+              <button id="demoClearBtn" class="dock-pill dock-pill-danger" type="button">
+                <span>Șterge demo</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="demo-dock-pickers">
+            <div id="demoCatBar" class="demo-cats" role="group" aria-label="Categorie punct"></div>
+            <div id="demoCondBar" class="demo-conds" role="group" aria-label="Stare defect"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Toast -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <div class="toast-body">
+        <b id="toastTitle"></b>
+        <small id="toastSub" class="mono"></small>
+      </div>
+      <button id="undoBtn" class="toast-undo" type="button">Anulează</button>
+    </div>
+
+    <!-- Drawer Backdrop -->
+    <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+
+    <!-- Reports Drawer -->
+    <aside id="drawer" class="drawer" aria-labelledby="drawerTitle" hidden>
+      <div class="drawer-head">
+        <h2 id="drawerTitle">Rapoarte (<span id="drawerCount" class="mono">0</span>)</h2>
+        <button id="closeDrawer" class="icon-btn" type="button" aria-label="Închide panoul">✕</button>
+      </div>
+      <div class="drawer-actions">
+        <button id="exportBtn" class="btn btn-primary" type="button">Exportă GeoJSON</button>
+        <button id="clearBtn" class="btn btn-secondary" type="button">Șterge tot</button>
+      </div>
+      <div id="confirmClearBox" class="confirm-box" hidden>
+        <p>Ștergi definitiv toate rapoartele salvate pe acest dispozitiv?</p>
+        <div class="confirm-actions">
+          <button id="confirmClearYes" class="btn btn-danger btn-sm" type="button">Șterge definitiv</button>
+          <button id="confirmClearNo" class="btn btn-secondary btn-sm" type="button">Renunță</button>
+        </div>
+      </div>
+      <p class="drawer-note">Datele rămân salvate local în browser până când alegi să le exporți.</p>
+      <ul id="reportList" class="report-list"></ul>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

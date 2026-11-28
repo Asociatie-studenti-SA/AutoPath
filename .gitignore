@@ -1,0 +1,12 @@
+# Native Android build & APK (excluded from web repository)
+android/
+*.apk
+
+# Local agent customizations & browser check profiles
+.agents/
+.taste-skill/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
