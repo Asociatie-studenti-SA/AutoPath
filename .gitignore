@@ -6,7 +6,8 @@ android/
 .agents/
 .taste-skill/
 
-# OS & editor files
+# OS, editor & deploy metadata
+.vercel/
 .DS_Store
 Thumbs.db
 *.log
