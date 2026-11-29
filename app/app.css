@@ -906,10 +906,79 @@ body.paused .chip-rec .dot {
   inset: 0;
   width: 100%;
   height: 100%;
+  transition: filter 200ms var(--ease);
 }
 
-.map-view.demo-mode .maplibregl-canvas-container.maplibregl-interactive {
+.map-view.demo-mode:not(.location-locked) .maplibregl-canvas-container.maplibregl-interactive {
   cursor: crosshair;
+}
+
+/* Frozen & grayed-out map until live user location is provided */
+.map-view.location-locked .map-canvas {
+  filter: grayscale(1) brightness(0.38) contrast(0.85);
+  pointer-events: none !important;
+}
+.map-view.location-locked .map-rail,
+.map-view.location-locked .map-bottom-stack,
+.map-view.location-locked .map-empty {
+  opacity: 0.35;
+  pointer-events: none !important;
+  filter: grayscale(1);
+}
+.map-view.location-locked .map-topbar > *:not(#mapBackBtn) {
+  opacity: 0.4;
+  pointer-events: none !important;
+  filter: grayscale(1);
+}
+
+.map-loc-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(13, 16, 21, 0.38);
+  pointer-events: auto;
+}
+
+.loc-lock-card {
+  width: min(420px, 100%);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line-strong);
+  border-radius: var(--r-lg);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+}
+
+.loc-lock-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 184, 0, 0.14);
+  color: var(--p-action);
+  display: grid;
+  place-items: center;
+}
+.loc-lock-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.loc-lock-card h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+.loc-lock-card p {
+  margin: 0 0 6px;
+  color: var(--p-muted);
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 /* Map Top Bar */
@@ -918,7 +987,7 @@ body.paused .chip-rec .dot {
   top: 0;
   left: 0;
   right: 0;
-  z-index: 5;
+  z-index: 9;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1059,20 +1128,20 @@ body.paused .chip-rec .dot {
   color: var(--p-muted);
 }
 
-/* Map Custom Markers */
+/* Map Custom Markers (with Category Icon inside Teardrop) */
 .rs-pin {
-  width: 34px;
-  height: 44px;
+  width: 38px;
+  height: 48px;
   cursor: pointer;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.42));
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
 }
-.map-view.demo-mode .rs-pin {
+.map-view.demo-mode:not(.location-locked) .rs-pin {
   cursor: grab;
 }
-.map-view.demo-mode .rs-pin:active {
+.map-view.demo-mode:not(.location-locked) .rs-pin:active {
   cursor: grabbing;
 }
 .rs-pin svg {
@@ -1086,26 +1155,33 @@ body.paused .chip-rec .dot {
   z-index: 10 !important;
 }
 .rs-pin.is-selected svg {
-  transform: scale(1.24);
+  transform: scale(1.22);
 }
 @media (hover: hover) and (pointer: fine) {
   .rs-pin:hover svg {
-    transform: scale(1.12);
+    transform: scale(1.1);
   }
   .rs-pin.is-selected:hover svg {
-    transform: scale(1.26);
+    transform: scale(1.24);
   }
 }
 
 .rs-pin-num {
   position: absolute;
-  top: 7px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: -4px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #0d1015;
+  border: 1.5px solid #eef1f5;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  color: #0d1015;
+  color: #eef1f5;
+  display: inline-grid;
+  place-items: center;
   line-height: 1;
   pointer-events: none;
 }
@@ -1141,19 +1217,60 @@ body.paused .chip-rec .dot {
 }
 
 .map-card-media {
-  width: 136px;
-  height: 90px;
+  width: 144px;
+  height: 96px;
   border-radius: var(--r-sm);
   overflow: hidden;
   background: #10151d;
-  border: 1px solid var(--p-line);
+  border: 1px dashed var(--p-line-strong);
   flex: none;
+  display: grid;
+  place-items: center;
+  transition: border-color var(--m-out) var(--ease), background-color var(--m-out) var(--ease);
+}
+.map-card-media.has-photo {
+  border-style: solid;
+  border-color: var(--p-line);
+}
+@media (hover: hover) and (pointer: fine) {
+  .map-card-media:hover {
+    border-color: var(--p-action);
+    background: #151c27;
+  }
 }
 .map-card-media img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.png-empty-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px;
+  text-align: center;
+  color: var(--p-muted);
+}
+.png-empty-slot svg {
+  width: 22px;
+  height: 22px;
+  color: var(--p-ink);
+  opacity: 0.72;
+}
+.png-empty-slot b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--p-ink);
+  line-height: 1.15;
+}
+.png-empty-slot small {
+  font-size: 12px;
+  color: var(--p-muted);
+  line-height: 1.15;
 }
 
 .map-card-body {

@@ -1,11 +1,14 @@
 'use strict';
 
 /* ==========================================================================
-   RoadScan — Web App (PWA)
-   - Camera / Simulated road scanner + 3-step radial report menu (from sketch)
-   - Interactive MapLibre GL vector map (OpenFreeMap, offline fallback)
-   - Freeform Demo Waypoint Mode: click anywhere, drag pins, brush-draw paths,
-     pick specific or random road defects, measure survey routes, export GeoJSON
+   RoadScan (AutoPath) — Web App (PWA)
+   - Camera / Simulated road scanner + 3-step radial report menu
+   - Interactive MapLibre GL vector map (OpenFreeMap) with:
+     * Category-specific icons inside every map marker
+     * WASD + mouse/touch map movement
+     * Road-only marker placement & snapping (blocks off-road markers)
+     * Live-location gate (freezes & grays out map until live GPS is provided)
+     * Dedicated .png camera photo slot in the waypoint panel
    ========================================================================== */
 
 const ICONS = {
@@ -43,7 +46,7 @@ const CATEGORIES = [
 ];
 
 const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-const DEFAULT_CENTER = [26.1025, 44.4268]; // Piața Universității, București
+const DEFAULT_CENTER = [26.1025, 44.4268]; // Initial preview backdrop before live GPS unlocks
 const AUTO_CLOSE_MS = 7000;
 const UNDO_MS = 5000;
 
@@ -56,9 +59,14 @@ const state = {
   scanning: true,
   sim: false,
   simFeedRunning: false,
-  simGpsRunning: false,
-  gpsWatching: false,
+
+  // Live location state (strictly from user's real geolocation)
+  liveLocationGranted: false,
+  gpsDenied: false,
+  gpsWatchId: null,
+  centeredOnFirstLiveFix: false,
   pos: null, // { lat, lon, acc, speed, heading }
+
   reports: [],
   lastReport: null,
 
@@ -175,10 +183,11 @@ async function reportFromScanner(catId, condId, btn) {
   flash();
   buzz([20, 40, 20]);
 
-  const p = state.pos || {};
+  const p = state.liveLocationGranted && state.pos ? state.pos : {};
   const lat = p.lat ?? null;
   const lon = p.lon ?? null;
-  const thumb = snapshotFromFeed() || renderDemoSnapshot(cat, cond, lat, lon);
+  // Capture real PNG camera frame if real camera is active; otherwise leave PNG slot empty
+  const thumb = snapshotCameraPng();
 
   const r = {
     id: makeId(),
@@ -211,9 +220,19 @@ function pickDemoCatAndCond() {
   return { cat, cond };
 }
 
-async function placeDemoWaypoint(lat, lon, opts = {}) {
+async function placeDemoWaypointOnRoad(lngLat, opts = {}) {
+  if (!state.liveLocationGranted) return null;
+
+  const roadPt = await findRoadPoint(lngLat, opts.slackPx ?? 11);
+  if (!roadPt) {
+    if (!opts.silentReject) {
+      showNotice('Marcajele pot fi plasate doar pe un drum.', '#ef4444');
+      buzz([30, 30]);
+    }
+    return null;
+  }
+
   const { cat, cond } = opts.cat && opts.cond ? opts : pickDemoCatAndCond();
-  // Unhide category if user places a waypoint of a hidden category
   if (state.hiddenCats.has(cat.id)) {
     state.hiddenCats.delete(cat.id);
     renderMapFilters();
@@ -224,15 +243,15 @@ async function placeDemoWaypoint(lat, lon, opts = {}) {
     category: cat.id,
     condition: cond.id,
     label: `${cat.singular} · ${cond.label}`,
-    lat: Number(lat.toFixed(6)),
-    lon: Number(lon.toFixed(6)),
+    lat: Number(roadPt.lat.toFixed(6)),
+    lon: Number(roadPt.lon.toFixed(6)),
     accuracy_m: 3,
     speed_kmh: null,
     heading: null,
     timestamp: new Date().toISOString(),
     simulated: true,
     demoWaypoint: true,
-    thumb: renderDemoSnapshot(cat, cond, lat, lon),
+    thumb: null, // Empty .png slot until a camera photo or .png is attached
   };
 
   buzz(12);
@@ -250,18 +269,47 @@ async function saveNewReport(r, colorHex, withToast = true) {
   try { await db.put(r); } catch (err) { console.warn('IndexedDB write failed', err); }
 }
 
-async function moveWaypoint(id, lat, lon) {
+async function moveWaypointOnRoad(id, newLngLat, marker) {
   const r = state.reports.find((x) => x.id === id);
   if (!r) return;
-  r.lat = Number(lat.toFixed(6));
-  r.lon = Number(lon.toFixed(6));
-  const cat = categoryOf(r.category);
-  const cond = cat.conds.find((c) => c.id === r.condition) || cat.conds[0];
-  if (r.demoWaypoint) {
-    r.thumb = renderDemoSnapshot(cat, cond, r.lat, r.lon);
+  if (!state.liveLocationGranted) {
+    marker.setLngLat([r.lon, r.lat]);
+    return;
   }
+
+  const roadPt = await findRoadPoint(newLngLat, 12);
+  if (!roadPt) {
+    // Snap marker back onto its previous road position
+    marker.setLngLat([r.lon, r.lat]);
+    showNotice('Marcajele pot rămâne doar pe un drum.', '#ef4444');
+    buzz([30, 30]);
+    return;
+  }
+
+  r.lat = Number(roadPt.lat.toFixed(6));
+  r.lon = Number(roadPt.lon.toFixed(6));
+  marker.setLngLat([r.lon, r.lat]);
   syncRouteLayer();
   if (state.selectedId === id) renderSelectedCard();
+  if (!$('drawer').hidden) renderList();
+  try { await db.put(r); } catch {}
+}
+
+async function attachPngToSelected(file) {
+  if (!file || !state.selectedId) return;
+  const r = state.reports.find((x) => x.id === state.selectedId);
+  if (!r) return;
+
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  }).catch(() => null);
+
+  if (!dataUrl) return;
+  r.thumb = dataUrl;
+  renderSelectedCard();
   if (!$('drawer').hidden) renderList();
   try { await db.put(r); } catch {}
 }
@@ -309,143 +357,35 @@ async function clearDemoWaypoints() {
 }
 
 /* ==========================================================================
-   Snapshots (Camera capture + Procedural Defect Thumbnail for Demo Waypoints)
+   Camera PNG Snapshot (Real Camera Only -> PNG format)
    ========================================================================== */
-function snapshotFromFeed() {
-  if (state.mapOpen) return null;
-  const src = state.sim ? $('sim') : $('cam');
-  const w = src.videoWidth || src.width;
-  const h = src.videoHeight || src.height;
+function snapshotCameraPng() {
+  if (state.mapOpen || state.sim) return null;
+  const cam = $('cam');
+  if (!cam || !cam.srcObject) return null;
+  const w = cam.videoWidth;
+  const h = cam.videoHeight;
   if (!w || !h) return null;
   const c = document.createElement('canvas');
-  c.width = 320;
-  c.height = Math.round((320 * h) / w);
-  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-  try { return c.toDataURL('image/jpeg', 0.68); } catch { return null; }
-}
-
-function renderDemoSnapshot(cat, cond, lat, lon) {
-  const c = document.createElement('canvas');
-  const W = 320, H = 192;
-  c.width = W; c.height = H;
-  const ctx = c.getContext('2d');
-  const hz = H * 0.42;
-
-  // Dusk/overcast inspection sky + shoulder
-  const sky = ctx.createLinearGradient(0, 0, 0, hz);
-  sky.addColorStop(0, '#223042');
-  sky.addColorStop(1, '#41556e');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, hz);
-
-  ctx.fillStyle = '#263529';
-  ctx.fillRect(0, hz, W, H - hz);
-
-  // Perspective asphalt road
-  ctx.fillStyle = '#2d323b';
-  ctx.beginPath();
-  ctx.moveTo(W * 0.44, hz);
-  ctx.lineTo(W * 0.56, hz);
-  ctx.lineTo(W * 0.98, H);
-  ctx.lineTo(W * 0.02, H);
-  ctx.closePath();
-  ctx.fill();
-
-  // Edge markings
-  const fadedMarking = cat.id === 'marcaje';
-  ctx.strokeStyle = fadedMarking ? 'rgba(226,232,240,0.28)' : 'rgba(226,232,240,0.82)';
-  ctx.lineWidth = 2.5;
-  if (fadedMarking && cond.id === 'sters') ctx.setLineDash([8, 10]);
-  ctx.beginPath();
-  ctx.moveTo(W * 0.445, hz); ctx.lineTo(W * 0.08, H);
-  ctx.moveTo(W * 0.555, hz); ctx.lineTo(W * 0.92, H);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Center dashed line
-  ctx.strokeStyle = fadedMarking ? 'rgba(56,189,248,0.45)' : 'rgba(241,245,249,0.75)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash(fadedMarking ? [5, 16] : [12, 10]);
-  ctx.beginPath();
-  ctx.moveTo(W * 0.5, hz + 4);
-  ctx.lineTo(W * 0.5, H);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Draw defect-specific visual
-  if (cat.id === 'gropi') {
-    const scale = cond.sev === 3 ? 1.45 : cond.sev === 2 ? 1.05 : 0.72;
-    const px = W * 0.56, py = H * 0.74;
-    ctx.fillStyle = '#14171c';
-    ctx.beginPath();
-    ctx.ellipse(px, py, 28 * scale, 11 * scale, -0.08, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ff6a3d';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(px - 34 * scale, py - 16 * scale, 68 * scale, 32 * scale);
-  } else if (cat.id === 'semne') {
-    const sx = W * 0.78, sy = H * 0.56;
-    ctx.save();
-    ctx.translate(sx, sy);
-    if (cond.id === 'rupt') ctx.rotate(0.28);
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(-2, 0, 4, 48);
-    ctx.fillStyle = '#f8fafc';
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, -24); ctx.lineTo(20, 8); ctx.lineTo(-20, 8); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    if (cond.id === 'vegetatie') {
-      ctx.fillStyle = '#2f6f3e';
-      ctx.beginPath();
-      ctx.arc(8, -4, 15, 0, Math.PI * 2);
-      ctx.arc(-6, 4, 11, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    ctx.strokeStyle = '#ffb800';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(sx - 28, sy - 30, 56, 80);
-  } else {
-    // Marcaje highlight box + occlusion patch if 'acoperit'
-    if (cond.id === 'acoperit') {
-      ctx.fillStyle = 'rgba(42, 38, 33, 0.82)';
-      ctx.beginPath();
-      ctx.ellipse(W * 0.5, H * 0.75, 42, 16, 0.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(W * 0.34, H * 0.6, W * 0.32, H * 0.3);
-  }
-
-  // Telemetry footer strip
-  ctx.fillStyle = 'rgba(13, 16, 21, 0.84)';
-  ctx.fillRect(0, H - 24, W, 24);
-  ctx.fillStyle = cat.hex;
-  ctx.font = '600 11px monospace';
-  ctx.fillText(
-    lat != null ? `${lat.toFixed(5)}, ${lon.toFixed(5)}` : 'DEMO',
-    8,
-    H - 8
-  );
-
-  try { return c.toDataURL('image/jpeg', 0.74); } catch { return null; }
+  c.width = 480;
+  c.height = Math.round((480 * h) / w);
+  c.getContext('2d').drawImage(cam, 0, 0, c.width, c.height);
+  try { return c.toDataURL('image/png'); } catch { return null; }
 }
 
 /* ==========================================================================
-   Toast, Flash, Haptics & Counters
+   Toast, Notices, Flash, Haptics & Counters
    ========================================================================== */
 let toastTimer;
 function showToast(r, color) {
+  $('undoBtn').hidden = false;
   if (state.mapOpen && state.demoMode && window.innerWidth <= 680) {
     $('demoHintText').textContent = `${r.label} salvat (${r.lat?.toFixed(4)}, ${r.lon?.toFixed(4)})`;
     return;
   }
   $('toastTitle').textContent = `${r.label} — salvat`;
   $('toastSub').textContent = r.lat != null
-    ? `${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}${r.demoWaypoint ? ' · demo hartă' : ` · ±${r.accuracy_m ?? '?'} m`}`
+    ? `${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}${r.demoWaypoint ? ' · pe drum' : ` · ±${r.accuracy_m ?? '?'} m`}`
     : 'Fără poziție GPS încă';
   const t = $('toast');
   t.style.setProperty('--tc', color);
@@ -455,6 +395,24 @@ function showToast(r, color) {
   t.style.animation = '';
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, UNDO_MS);
+}
+
+function showNotice(title, color = '#ffb800') {
+  if (state.mapOpen && state.demoMode && window.innerWidth <= 680) {
+    $('demoHintText').textContent = title;
+    return;
+  }
+  $('toastTitle').textContent = title;
+  $('toastSub').textContent = 'Selectează o stradă sau șosea vizibilă pe hartă';
+  $('undoBtn').hidden = true;
+  const t = $('toast');
+  t.style.setProperty('--tc', color);
+  t.hidden = false;
+  t.style.animation = 'none';
+  void t.offsetWidth;
+  t.style.animation = '';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 2600);
 }
 
 function hideToast() {
@@ -518,7 +476,7 @@ function renderList() {
       hour: '2-digit', minute: '2-digit', second: '2-digit',
     });
     const where = r.lat != null ? `${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}` : 'fără GPS';
-    const tag = r.demoWaypoint ? ' · demo' : r.simulated ? ' · sim' : '';
+    const tag = r.demoWaypoint ? ' · marcaj' : r.simulated ? ' · sim' : '';
     return `<li>
       ${r.thumb ? `<img src="${r.thumb}" alt="Captură ${r.label}">` : '<div class="noimg" aria-hidden="true"></div>'}
       <div class="meta">
@@ -551,24 +509,25 @@ function exportGeoJSON() {
         heading: r.heading,
         simulated: Boolean(r.simulated),
         demo_waypoint: Boolean(r.demoWaypoint),
-        image: r.thumb || null,
+        image_png: r.thumb || null,
       },
     })),
   };
   const blob = new Blob([JSON.stringify(fc, null, 2)], { type: 'application/geo+json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `roadscan-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.geojson`;
+  a.download = `autopath-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.geojson`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 /* ==========================================================================
-   Interactive MapLibre GL Map + Freeform Demo Waypoint Studio
+   Interactive MapLibre GL Map + Road Snapping + WASD + Live Location Lock
    ========================================================================== */
 let map = null;
 let mapReady = false;
-const markers = new Map(); // id -> { marker, el }
+let roadLayerIds = [];
+const markers = new Map(); // id -> { marker, el, category }
 
 function fallbackMapStyle() {
   return {
@@ -607,15 +566,107 @@ function loadMapLibre() {
   return mapLibrePromise;
 }
 
+function discoverRoadLayers() {
+  if (!map) return;
+  const style = map.getStyle();
+  if (!style || !Array.isArray(style.layers)) {
+    roadLayerIds = [];
+    return;
+  }
+  roadLayerIds = style.layers
+    .filter((l) => (
+      l['source-layer'] === 'transportation' &&
+      (l.type === 'line' || l.type === 'fill') &&
+      !/rail|ferry/i.test(l.id)
+    ))
+    .map((l) => l.id);
+}
+
+function closestPointOnSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return { x: ax, y: ay, dSq: (px - ax) ** 2 + (py - ay) ** 2 };
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const x = ax + t * dx;
+  const y = ay + t * dy;
+  return { x, y, dSq: (px - x) ** 2 + (py - y) ** 2 };
+}
+
+/**
+ * Verifies that lngLat lies on an actual road and snaps to the nearest road geometry.
+ * Returns { lat, lon } or null if outside a road.
+ */
+async function findRoadPoint(lngLat, slackPx = 11) {
+  if (!map || !mapReady) return null;
+  const lng = lngLat.lng ?? lngLat.lon;
+  const lat = lngLat.lat;
+  const pt = map.project([lng, lat]);
+
+  if (roadLayerIds.length > 0) {
+    const bbox = [
+      [pt.x - slackPx, pt.y - slackPx],
+      [pt.x + slackPx, pt.y + slackPx],
+    ];
+    const features = map
+      .queryRenderedFeatures(bbox, { layers: roadLayerIds })
+      .filter((f) => !['rail', 'transit', 'ferry'].includes(f.properties?.class));
+
+    if (!features.length) return null;
+
+    let best = null;
+    for (const f of features) {
+      const g = f.geometry;
+      if (!g) continue;
+      if (g.type === 'Polygon' || g.type === 'MultiPolygon') {
+        if (!best) best = { x: pt.x, y: pt.y, dSq: 0 };
+        continue;
+      }
+      const lines = g.type === 'LineString'
+        ? [g.coordinates]
+        : g.type === 'MultiLineString'
+          ? g.coordinates
+          : [];
+
+      for (const line of lines) {
+        for (let i = 1; i < line.length; i++) {
+          const a = map.project(line[i - 1]);
+          const b = map.project(line[i]);
+          const cand = closestPointOnSegment(pt.x, pt.y, a.x, a.y, b.x, b.y);
+          if (!best || cand.dSq < best.dSq) best = cand;
+        }
+      }
+    }
+
+    if (!best) return null;
+    if (Math.sqrt(best.dSq) > slackPx + 6) return null;
+    const snapped = map.unproject([best.x, best.y]);
+    return { lat: snapped.lat, lon: snapped.lng };
+  }
+
+  // Fallback road check via OSRM if vector road layers are unavailable (raster fallback)
+  try {
+    const res = await fetch(`https://router.project-osrm.org/nearest/v1/driving/${lng},${lat}?number=1`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const wp = data?.waypoints?.[0];
+    if (!wp || wp.distance > 20) return null;
+    return { lat: wp.location[1], lon: wp.location[0] };
+  } catch {
+    return null;
+  }
+}
+
 async function ensureMap() {
   await loadMapLibre().catch(() => {});
   if (map || typeof maplibregl === 'undefined') return;
 
+  const initialCenter = state.pos ? [state.pos.lon, state.pos.lat] : DEFAULT_CENTER;
   map = new maplibregl.Map({
     container: 'mapCanvas',
     style: MAP_STYLE_URL,
-    center: DEFAULT_CENTER,
-    zoom: 14.8,
+    center: initialCenter,
+    zoom: 15.6,
     minZoom: 4,
     maxZoom: 20,
     attributionControl: true,
@@ -630,21 +681,24 @@ async function ensureMap() {
   });
 
   map.on('style.load', () => {
+    discoverRoadLayers();
     installMapSourcesAndLayers();
     mapReady = true;
+    syncMapLockState();
     syncMapData();
     syncMePosition();
   });
 
-  // Map click: place waypoint in Demo Mode (unless brush just dragged or pin was clicked)
+  // Map click: place waypoint strictly on a road in Demo Mode
   let suppressClickUntil = 0;
   map.on('click', (e) => {
+    if (!state.liveLocationGranted) return;
     if (Date.now() < suppressClickUntil) return;
     const orig = e.originalEvent;
     if (orig && orig.target && orig.target.closest('.rs-pin')) return;
 
     if (state.demoMode) {
-      placeDemoWaypoint(e.lngLat.lat, e.lngLat.lng);
+      placeDemoWaypointOnRoad(e.lngLat);
     } else if (state.selectedId) {
       state.selectedId = null;
       renderSelectedCard();
@@ -652,13 +706,13 @@ async function ensureMap() {
     }
   });
 
-  // Freehand brush-draw trail mode (when Trasează la tragere is active or Shift+Drag in Demo Mode)
-  const canvas = map.getCanvasContainer();
+  // Freehand brush-draw trail mode along roads
+  const canvas = map.getCanvas();
   let drawing = false;
   let lastDropPt = null;
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (!state.demoMode) return;
+    if (!state.liveLocationGranted || !state.demoMode) return;
     if (e.target.closest('.rs-pin')) return;
     const wantBrush = state.demoBrush || e.shiftKey;
     if (!wantBrush || e.button !== 0) return;
@@ -671,12 +725,12 @@ async function ensureMap() {
     const y = e.clientY - rect.top;
     const ll = map.unproject([x, y]);
     lastDropPt = { x, y };
-    placeDemoWaypoint(ll.lat, ll.lng, { quietToast: true });
+    placeDemoWaypointOnRoad(ll, { quietToast: true, silentReject: true });
     suppressClickUntil = Date.now() + 350;
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    if (!drawing || !state.demoMode) return;
+    if (!drawing || !state.demoMode || !state.liveLocationGranted) return;
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -685,7 +739,7 @@ async function ensureMap() {
     if (Math.hypot(dx, dy) >= 52) {
       lastDropPt = { x, y };
       const ll = map.unproject([x, y]);
-      placeDemoWaypoint(ll.lat, ll.lng, { quietToast: true });
+      placeDemoWaypointOnRoad(ll, { quietToast: true, silentReject: true });
     }
   });
 
@@ -694,11 +748,48 @@ async function ensureMap() {
     drawing = false;
     lastDropPt = null;
     suppressClickUntil = Date.now() + 250;
-    if (!state.demoBrush) map.dragPan.enable();
+    if (!state.demoBrush && state.liveLocationGranted) map.dragPan.enable();
     canvas.releasePointerCapture?.(e.pointerId);
   };
   canvas.addEventListener('pointerup', stopBrush);
   canvas.addEventListener('pointercancel', stopBrush);
+
+  syncMapLockState();
+}
+
+function syncMapLockState() {
+  const locked = !state.liveLocationGranted;
+  const mv = $('mapView');
+  if (mv) mv.classList.toggle('location-locked', locked);
+  const lockOverlay = $('mapLocationLock');
+  if (lockOverlay) lockOverlay.hidden = !locked;
+
+  const desc = $('locLockDesc');
+  if (desc) {
+    desc.textContent = state.gpsDenied
+      ? 'Accesul la locație este blocat în browser. Permite locația din pictograma lacătului din bara de adrese, apoi apasă butonul de mai jos.'
+      : 'Harta este înghețată până când oferi acces la locația ta în timp real.';
+  }
+
+  if (map) {
+    const handlers = ['scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'keyboard'];
+    handlers.forEach((h) => {
+      if (!map[h]) return;
+      if (locked) map[h].disable();
+      else map[h].enable();
+    });
+    if (map.dragPan) {
+      if (locked || state.demoBrush) map.dragPan.disable();
+      else map.dragPan.enable();
+    }
+  }
+
+  // Update draggable state on all markers
+  for (const [, entry] of markers.entries()) {
+    entry.marker.setDraggable(!locked && state.demoMode);
+  }
+
+  $('mapEmptyHint').hidden = locked || visibleMapReports().length > 0 || state.demoMode;
 }
 
 function installMapSourcesAndLayers() {
@@ -769,10 +860,26 @@ function visibleMapReports() {
   );
 }
 
-function pinSvgMarkup(hex) {
-  return `<svg viewBox="0 0 34 44" aria-hidden="true">
-    <path d="M17 42 C17 42 30 27.5 30 16.5 A13 13 0 1 0 4 16.5 C4 27.5 17 42 17 42 Z" fill="${hex}" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
-    <circle cx="17" cy="16.5" r="5.6" fill="#0d1015"/>
+/**
+ * Teardrop map marker SVG containing the category's own icon inside the pin head.
+ */
+function pinSvgMarkup(catId, hex) {
+  let glyph = '';
+  if (catId === 'semne') {
+    glyph = `<path d="M12 3.2 2.8 19.2h18.4z" fill="none" stroke="#0d1015" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M12 9.5v4.3M12 16.6v.4" fill="none" stroke="#0d1015" stroke-width="2.7" stroke-linecap="round"/>`;
+  } else if (catId === 'gropi') {
+    glyph = `<ellipse cx="12" cy="14.2" rx="8.8" ry="4.8" fill="none" stroke="#0d1015" stroke-width="2.4"/>
+      <path d="M8.2 13.8l1.9 1.4 1.5-1.9 1.9 2.1 1.9-1.3" fill="none" stroke="#0d1015" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M4 8.2l2.7 1.4M20 8.2l-2.7 1.4M12 4.2v2.7" fill="none" stroke="#0d1015" stroke-width="2.2" stroke-linecap="round"/>`;
+  } else {
+    glyph = `<path d="M6.2 20.4 9 3.6M17.8 20.4 15 3.6" fill="none" stroke="#0d1015" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M12 4.2v3.1M12 10.5v3.1M12 16.8v3.1" fill="none" stroke="#0d1015" stroke-width="2.5" stroke-linecap="round"/>`;
+  }
+
+  return `<svg viewBox="0 0 38 48" aria-hidden="true">
+    <path d="M19 46 C19 46 34 29.8 34 17.5 A15 15 0 1 0 4 17.5 C4 29.8 19 46 19 46 Z" fill="${hex}" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
+    <g transform="translate(10, 8.2) scale(0.75)">${glyph}</g>
   </svg>`;
 }
 
@@ -780,15 +887,13 @@ function syncMapData() {
   renderMapFilters();
   const visible = visibleMapReports();
   $('mapVisibleCount').textContent = `${visible.length} pe hartă`;
-  $('mapEmptyHint').hidden = visible.length > 0 || state.demoMode;
+  $('mapEmptyHint').hidden = !state.liveLocationGranted || visible.length > 0 || state.demoMode;
 
   if (!map) return;
 
-  // Order oldest -> newest so waypoint indices follow placement order
   const chronological = [...visible].reverse();
   const activeIds = new Set(chronological.map((r) => r.id));
 
-  // Remove stale markers
   for (const [id, entry] of markers.entries()) {
     if (!activeIds.has(id)) {
       entry.marker.remove();
@@ -796,7 +901,6 @@ function syncMapData() {
     }
   }
 
-  // Add or update markers
   chronological.forEach((r, idx) => {
     const cat = categoryOf(r.category);
     let entry = markers.get(r.id);
@@ -806,15 +910,17 @@ function syncMapData() {
       el.className = 'rs-pin';
       el.setAttribute('role', 'button');
       el.setAttribute('tabindex', '0');
-      el.innerHTML = `${pinSvgMarkup(cat.hex)}<span class="rs-pin-num" hidden></span>`;
+      el.innerHTML = `${pinSvgMarkup(cat.id, cat.hex)}<span class="rs-pin-num" hidden></span>`;
 
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        if (!state.liveLocationGranted) return;
         selectPin(r.id, true);
       });
       el.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
+          if (!state.liveLocationGranted) return;
           selectPin(r.id, true);
         }
       });
@@ -822,35 +928,32 @@ function syncMapData() {
       const marker = new maplibregl.Marker({
         element: el,
         anchor: 'bottom',
-        draggable: state.demoMode,
+        draggable: state.liveLocationGranted && state.demoMode,
       })
         .setLngLat([r.lon, r.lat])
         .addTo(map);
 
       marker.on('dragend', () => {
         const ll = marker.getLngLat();
-        moveWaypoint(r.id, ll.lat, ll.lng);
+        moveWaypointOnRoad(r.id, ll, marker);
       });
 
-      entry = { marker, el };
+      entry = { marker, el, category: cat.id };
       markers.set(r.id, entry);
     } else {
       entry.marker.setLngLat([r.lon, r.lat]);
-      entry.marker.setDraggable(state.demoMode);
+      entry.marker.setDraggable(state.liveLocationGranted && state.demoMode);
     }
 
     entry.el.setAttribute('aria-label', `${r.label} (${idx + 1})`);
     entry.el.classList.toggle('is-selected', r.id === state.selectedId);
 
     const numEl = entry.el.querySelector('.rs-pin-num');
-    const dotCircle = entry.el.querySelector('circle');
     if (state.showRoute && chronological.length > 1) {
       numEl.hidden = false;
       numEl.textContent = String(idx + 1);
-      if (dotCircle) dotCircle.setAttribute('fill', cat.hex);
     } else {
       numEl.hidden = true;
-      if (dotCircle) dotCircle.setAttribute('fill', '#0d1015');
     }
   });
 
@@ -894,7 +997,7 @@ function syncRouteLayer(chronologicalList) {
 }
 
 function syncMePosition() {
-  if (!map || !mapReady || !state.pos) return;
+  if (!map || !mapReady || !state.liveLocationGranted || !state.pos) return;
   const p = state.pos;
   map.getSource('rs-me')?.setData({
     type: 'Feature',
@@ -923,7 +1026,7 @@ function selectPin(id, panTo = false) {
   state.selectedId = id;
   syncMarkerStyles();
   renderSelectedCard();
-  if (panTo && map) {
+  if (panTo && map && state.liveLocationGranted) {
     const r = state.reports.find((x) => x.id === id);
     if (r && r.lat != null) {
       map.easeTo({ center: [r.lon, r.lat], duration: 350 });
@@ -946,14 +1049,23 @@ function renderSelectedCard() {
   const dt = new Date(r.timestamp);
   const dateStr = dt.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const timeStr = dt.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
-  $('cardTime').textContent = `${dateStr} ${timeStr}${r.demoWaypoint ? ' · Punct demo (tragere activă)' : ''}`;
+  $('cardTime').textContent = `${dateStr} ${timeStr}${r.demoWaypoint ? ' · Marcaj pe drum' : ''}`;
   $('cardCoords').textContent = `${r.lat.toFixed(6)}, ${r.lon.toFixed(6)}${r.accuracy_m ? ` · ±${r.accuracy_m} m` : ''}${r.speed_kmh ? ` · ${r.speed_kmh} km/h` : ''}`;
 
+  const slot = $('cardPhotoSlot');
   const img = $('cardImg');
-  img.src = r.thumb || renderDemoSnapshot(cat, cat.conds[0], r.lat, r.lon);
-  img.alt = `Captură ${r.label}`;
-
-  $('cardNavLink').href = `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lon}`;
+  const empty = $('cardEmptyPng');
+  if (r.thumb) {
+    slot.classList.add('has-photo');
+    img.src = r.thumb;
+    img.hidden = false;
+    empty.hidden = true;
+  } else {
+    slot.classList.remove('has-photo');
+    img.removeAttribute('src');
+    img.hidden = true;
+    empty.hidden = false;
+  }
 }
 
 function renderMapFilters() {
@@ -987,7 +1099,7 @@ function renderDemoPickers() {
   catBar.innerHTML = catButtons.join('');
 
   if (state.demoCat === 'random') {
-    condBar.innerHTML = `<span class="fact-meta">Fiecare click pe hartă alege automat un defect rutier variat.</span>`;
+    condBar.innerHTML = `<span class="fact-meta">Fiecare click pe un drum alege automat un defect rutier variat.</span>`;
     return;
   }
 
@@ -1009,50 +1121,83 @@ function setDemoMode(on) {
   document.body.classList.toggle('map-demo-active', on);
   $('demoDock').hidden = !on;
   $('mapDemoToggle').setAttribute('aria-pressed', String(on));
-  $('mapDemoToggleLabel').textContent = on ? 'Mod demo activ · Închide demo' : 'Mod demo: Plasează puncte';
+  $('mapDemoToggleLabel').textContent = on ? 'Mod demo activ · Închide demo' : 'Mod demo: Plasează marcaje';
 
   if (!on && state.demoBrush) {
     setDemoBrush(false);
   }
   renderDemoPickers();
   syncMapData();
+  syncMapLockState();
 }
 
 function setDemoBrush(on) {
   state.demoBrush = on;
   $('demoBrushBtn').setAttribute('aria-pressed', String(on));
   $('demoHintText').textContent = on
-    ? 'Ține apăsat și trage pe hartă ca să înșiri puncte automat pe traseu'
-    : 'Atinge orice loc pe hartă pentru a plasa un punct · Trage un pin existent ca să-l muți';
-  if (map) {
+    ? 'Ține apăsat și trage de-a lungul unui drum ca să înșiri marcaje automat'
+    : 'Atinge un drum pentru a plasa un marcaj · Folosește WASD sau mouse-ul pentru deplasare';
+  if (map && state.liveLocationGranted) {
     if (on) map.dragPan.disable();
     else map.dragPan.enable();
   }
 }
 
 async function seedAreaWaypoints() {
-  if (!map) return;
-  const center = map.getCenter();
-  const bounds = map.getBounds();
-  const latSpan = Math.max(0.0025, (bounds.getNorth() - bounds.getSouth()) * 0.42);
-  const lonSpan = Math.max(0.0035, (bounds.getEast() - bounds.getWest()) * 0.42);
+  if (!map || !mapReady || !state.liveLocationGranted) return;
 
-  // Place 5 waypoints along a gentle curve through the visible area
-  const angle = Math.random() * Math.PI;
-  for (let i = 0; i < 5; i++) {
-    const t = (i - 2) / 2.2;
-    const jitterLat = (Math.random() - 0.5) * latSpan * 0.14;
-    const jitterLon = (Math.random() - 0.5) * lonSpan * 0.14;
-    const lat = center.lat + Math.sin(angle) * t * (latSpan * 0.45) + jitterLat;
-    const lon = center.lng + Math.cos(angle) * t * (lonSpan * 0.45) + jitterLon;
-    const cat = CATEGORIES[(i + Math.floor(Math.random() * 2)) % CATEGORIES.length];
-    const cond = cat.conds[Math.floor(Math.random() * cat.conds.length)];
-    await placeDemoWaypoint(lat, lon, { cat, cond, quietToast: i < 4 });
+  // Sample coordinates strictly from rendered road LineStrings inside the current viewport
+  const canvas = map.getCanvas();
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const padX = Math.min(80, w * 0.12);
+  const padY = Math.min(90, h * 0.15);
+  const maxY = Math.max(padY + 40, h - 190);
+  const roadFeatures = roadLayerIds.length > 0
+    ? map
+        .queryRenderedFeatures([[padX, padY], [Math.max(padX + 20, w - padX), maxY]], { layers: roadLayerIds })
+        .filter((f) => !['rail', 'transit', 'ferry'].includes(f.properties?.class))
+    : [];
+
+  const candidates = [];
+  for (const f of roadFeatures) {
+    const g = f.geometry;
+    if (!g) continue;
+    const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+    for (const line of lines) {
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1];
+        const b = line[i];
+        for (const t of [0.25, 0.5, 0.75]) {
+          const lng = a[0] + (b[0] - a[0]) * t;
+          const lat = a[1] + (b[1] - a[1]) * t;
+          const sp = map.project([lng, lat]);
+          if (sp.x >= padX && sp.x <= w - padX && sp.y >= padY && sp.y <= maxY) {
+            candidates.push({ lng, lat });
+          }
+        }
+      }
+    }
+  }
+
+  if (!candidates.length) {
+    showNotice('Apropie harta pe o stradă vizibilă pentru a plasa marcaje.', '#ffb800');
+    return;
+  }
+
+  let placed = 0;
+  const step = Math.max(1, Math.floor(candidates.length / 6));
+  for (let i = 0; i < candidates.length && placed < 5; i += step) {
+    const c = candidates[i];
+    const cat = CATEGORIES[placed % CATEGORIES.length];
+    const cond = cat.conds[placed % cat.conds.length];
+    const r = await placeDemoWaypointOnRoad(c, { cat, cond, slackPx: 14, quietToast: placed < 4, silentReject: true });
+    if (r) placed++;
   }
 }
 
 function fitAllVisible(animate = true) {
-  if (!map) return;
+  if (!map || !state.liveLocationGranted) return;
   const pts = visibleMapReports();
   if (!pts.length) return;
   if (pts.length === 1) {
@@ -1070,7 +1215,7 @@ function fitAllVisible(animate = true) {
 
 async function openMap({ demo = false, focusId = null } = {}) {
   if (!state.started) {
-    enterWorkspace({ demoOnlyMap: true });
+    await enterWorkspace({ simVideo: true });
   }
   setMenu(false);
   closeDrawer();
@@ -1080,15 +1225,17 @@ async function openMap({ demo = false, focusId = null } = {}) {
   $('scannerHud').hidden = true;
   $('menu').hidden = true;
 
-  // Pause camera stream while full-screen map is open
   const v = $('cam');
   if (!state.sim && v.srcObject) v.pause();
 
+  requestLiveLocation();
   await ensureMap();
   setDemoMode(demo);
+  syncMapLockState();
 
   setTimeout(() => {
     map?.resize();
+    if (!state.liveLocationGranted) return;
     if (focusId) {
       const target = state.reports.find((r) => r.id === focusId && r.lat != null);
       if (target) {
@@ -1100,21 +1247,21 @@ async function openMap({ demo = false, focusId = null } = {}) {
     const pts = visibleMapReports();
     if (pts.length > 0 && !demo) {
       fitAllVisible(false);
-    } else if (state.pos && !demo) {
-      map?.jumpTo({ center: [state.pos.lon, state.pos.lat], zoom: 15.6 });
+    } else if (state.pos) {
+      map?.jumpTo({ center: [state.pos.lon, state.pos.lat], zoom: 16.0 });
     }
-  }, 30);
+  }, 40);
 }
 
 function closeMap() {
   state.mapOpen = false;
+  wasdKeys.clear();
   setDemoBrush(false);
   document.body.classList.remove('map-open', 'map-demo-active');
   $('mapView').hidden = true;
   $('scannerHud').hidden = false;
   $('menu').hidden = false;
 
-  // Ensure background scanner feed is running if user entered directly via Map Demo
   if (!state.sim && !$('cam').srcObject) {
     enableSimScanner();
   } else if (!state.sim && state.scanning && $('cam').srcObject) {
@@ -1123,7 +1270,64 @@ function closeMap() {
 }
 
 /* ==========================================================================
-   Camera, GPS & Simulated Road Scanner
+   WASD Smooth Map Panning
+   ========================================================================== */
+const wasdKeys = new Set();
+let wasdRaf = null;
+let wasdLastTs = 0;
+
+function stepWasd(now) {
+  if (!wasdKeys.size || !state.mapOpen || !state.liveLocationGranted || !map) {
+    wasdRaf = null;
+    return;
+  }
+  const dt = Math.min(0.05, (now - wasdLastTs) / 1000);
+  wasdLastTs = now;
+
+  let dx = 0;
+  let dy = 0;
+  if (wasdKeys.has('w')) dy -= 1;
+  if (wasdKeys.has('s')) dy += 1;
+  if (wasdKeys.has('a')) dx -= 1;
+  if (wasdKeys.has('d')) dx += 1;
+
+  if (dx !== 0 || dy !== 0) {
+    const len = Math.hypot(dx, dy);
+    const speedPxPerSec = 540;
+    map.panBy([(dx / len) * speedPxPerSec * dt, (dy / len) * speedPxPerSec * dt], { animate: false });
+  }
+  wasdRaf = requestAnimationFrame(stepWasd);
+}
+
+function setupWasdControls() {
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    const k = e.key.toLowerCase();
+    if (k === 'w' || k === 'a' || k === 's' || k === 'd') {
+      if (!state.mapOpen || !state.liveLocationGranted) return;
+      wasdKeys.add(k);
+      if (!wasdRaf) {
+        wasdLastTs = performance.now();
+        wasdRaf = requestAnimationFrame(stepWasd);
+      }
+    }
+  });
+
+  addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if (wasdKeys.has(k)) wasdKeys.delete(k);
+  });
+
+  addEventListener('blur', () => wasdKeys.clear());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') wasdKeys.clear();
+  });
+}
+
+/* ==========================================================================
+   Camera, Live GPS & Simulated Road Video
    ========================================================================== */
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera API indisponibil');
@@ -1148,42 +1352,82 @@ function setScanning(on) {
   }
 }
 
-function setPos(p) {
-  state.pos = p;
-  $('speed').textContent = p.speed != null ? Math.round(p.speed * 3.6) : '0';
+function onLivePosition(g) {
+  const c = g.coords;
+  let speed = c.speed;
+  if ((speed == null || Number.isNaN(speed)) && onLivePosition.last) {
+    const dt = (g.timestamp - onLivePosition.last.t) / 1000;
+    if (dt > 0) speed = haversine(onLivePosition.last.lat, onLivePosition.last.lon, c.latitude, c.longitude) / dt;
+  }
+  onLivePosition.last = { lat: c.latitude, lon: c.longitude, t: g.timestamp };
+
+  const wasLocked = !state.liveLocationGranted;
+  state.liveLocationGranted = true;
+  state.gpsDenied = false;
+
+  state.pos = {
+    lat: c.latitude,
+    lon: c.longitude,
+    acc: c.accuracy,
+    speed,
+    heading: c.heading,
+  };
+
+  $('speed').textContent = speed != null ? Math.round(speed * 3.6) : '0';
   const chip = $('gpsChip');
   chip.classList.remove('gps-good', 'gps-fair', 'gps-bad');
-  chip.classList.add(p.acc <= 8 ? 'gps-good' : p.acc <= 25 ? 'gps-fair' : 'gps-bad');
-  $('gpsLabel').textContent = `±${Math.round(p.acc)} m`;
+  chip.classList.add(c.accuracy <= 8 ? 'gps-good' : c.accuracy <= 25 ? 'gps-fair' : 'gps-bad');
+  $('gpsLabel').textContent = `±${Math.round(c.accuracy)} m`;
+
+  if (wasLocked) {
+    syncMapLockState();
+  }
+  if (!state.centeredOnFirstLiveFix && map) {
+    state.centeredOnFirstLiveFix = true;
+    map.jumpTo({ center: [c.longitude, c.latitude], zoom: 16.0 });
+  }
   syncMePosition();
 }
 
-function startGPS() {
-  if (state.gpsWatching) return true;
+function onLiveLocationError(err) {
+  const chip = $('gpsChip');
+  chip.classList.remove('gps-good', 'gps-fair');
+  chip.classList.add('gps-bad');
+
+  if (err && err.code === 1) {
+    state.liveLocationGranted = false;
+    state.gpsDenied = true;
+    $('gpsLabel').textContent = 'GPS refuzat';
+    syncMapLockState();
+  } else if (!state.liveLocationGranted) {
+    $('gpsLabel').textContent = 'Așteptare GPS…';
+    syncMapLockState();
+  }
+}
+
+function requestLiveLocation(forcePrompt = false) {
   if (!navigator.geolocation) {
     $('gpsLabel').textContent = 'Fără GPS';
+    $('gpsChip').classList.add('gps-bad');
+    syncMapLockState();
     return false;
   }
-  state.gpsWatching = true;
-  let last = null;
-  navigator.geolocation.watchPosition(
-    (g) => {
-      const c = g.coords;
-      let speed = c.speed;
-      if ((speed == null || Number.isNaN(speed)) && last) {
-        const dt = (g.timestamp - last.t) / 1000;
-        if (dt > 0) speed = haversine(last.lat, last.lon, c.latitude, c.longitude) / dt;
-      }
-      last = { lat: c.latitude, lon: c.longitude, t: g.timestamp };
-      setPos({ lat: c.latitude, lon: c.longitude, acc: c.accuracy, speed, heading: c.heading });
-    },
-    (err) => {
-      $('gpsLabel').textContent = err.code === 1 ? 'GPS refuzat' : 'Fără semnal';
-      $('gpsChip').classList.add('gps-bad');
-      if (!state.simGpsRunning) startSimGPS();
-    },
-    { enableHighAccuracy: true, maximumAge: 1000, timeout: 12000 }
-  );
+
+  if (forcePrompt || state.gpsWatchId == null) {
+    navigator.geolocation.getCurrentPosition(
+      onLivePosition,
+      onLiveLocationError,
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+  }
+
+  if (state.gpsWatchId == null) {
+    state.gpsWatchId = navigator.geolocation.watchPosition(
+      onLivePosition,
+      onLiveLocationError,
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
+    );
+  }
   return true;
 }
 
@@ -1195,29 +1439,11 @@ function haversine(a, b, c, d) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
-function startSimGPS() {
-  if (state.simGpsRunning) return;
-  state.simGpsRunning = true;
-  let lat = DEFAULT_CENTER[1], lon = DEFAULT_CENTER[0], hdg = 32, t = 0;
-  setPos({ lat, lon, acc: 5, speed: 10.5, heading: hdg });
-  setInterval(() => {
-    if (!state.scanning) return;
-    t++;
-    const speed = 10.8 + Math.sin(t / 9) * 2.6;
-    hdg += Math.sin(t / 14) * 3.8;
-    const d = speed;
-    lat += (d * Math.cos((hdg * Math.PI) / 180)) / 111320;
-    lon += (d * Math.sin((hdg * Math.PI) / 180)) / (111320 * Math.cos((lat * Math.PI) / 180));
-    setPos({ lat, lon, acc: 4 + Math.abs(Math.sin(t / 7)) * 5, speed, heading: (hdg + 360) % 360 });
-  }, 1000);
-}
-
 function enableSimScanner() {
   state.sim = true;
   document.body.classList.add('sim');
   $('simBadge').hidden = false;
   startSimFeed();
-  startSimGPS();
 }
 
 function startSimFeed() {
@@ -1373,23 +1599,19 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && state.started && state.scanning) keepAwake();
 });
 
-async function enterWorkspace({ simVideo = false, demoOnlyMap = false } = {}) {
+async function enterWorkspace({ simVideo = false } = {}) {
   state.started = true;
   $('start').hidden = true;
   document.body.classList.add('app-active');
   keepAwake();
-
-  if (demoOnlyMap) {
-    enableSimScanner();
-    return;
-  }
+  requestLiveLocation();
 
   let useSim = simVideo;
   if (!useSim) {
     try {
       await startCamera();
     } catch (e) {
-      console.warn('Camera indisponibilă -> mod simulare', e);
+      console.warn('Camera indisponibilă -> mod simulare video', e);
       useSim = true;
     }
   }
@@ -1400,8 +1622,6 @@ async function enterWorkspace({ simVideo = false, demoOnlyMap = false } = {}) {
 
   if (useSim) {
     enableSimScanner();
-  } else if (!startGPS()) {
-    startSimGPS();
   }
 }
 
@@ -1410,22 +1630,25 @@ async function enterWorkspace({ simVideo = false, demoOnlyMap = false } = {}) {
    ========================================================================== */
 async function init() {
   buildMenu();
+  setupWasdControls();
+
   try {
     state.reports = (await db.all()).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   } catch {}
   updateCounts(false);
   renderMapFilters();
   renderDemoPickers();
+  syncMapLockState();
 
   // Start screen buttons
   $('startBtn').onclick = () => enterWorkspace({ simVideo: false });
   $('demoSimBtn').onclick = () => enterWorkspace({ simVideo: true });
   $('demoMapBtn').onclick = async () => {
-    await enterWorkspace({ demoOnlyMap: true });
+    await enterWorkspace({ simVideo: true });
     openMap({ demo: true });
   };
   $('startMapQuickBtn').onclick = async () => {
-    await enterWorkspace({ demoOnlyMap: true });
+    await enterWorkspace({ simVideo: true });
     openMap({ demo: state.reports.length === 0 });
   };
 
@@ -1435,17 +1658,18 @@ async function init() {
   $('hudMapBtn').onclick = () => openMap({ demo: false });
   $('reportsBtn').onclick = openDrawer;
 
-  // Map top bar & right rail
+  // Map top bar, location lock & right rail
   $('mapBackBtn').onclick = closeMap;
+  $('requestLocBtn').onclick = () => requestLiveLocation(true);
   $('mapDemoToggle').onclick = () => setDemoMode(!state.demoMode);
   $('mapEmptyDemoBtn').onclick = () => setDemoMode(true);
   $('mapDrawerBtn').onclick = openDrawer;
 
-  $('zoomInBtn').onclick = () => map?.zoomIn({ duration: 220 });
-  $('zoomOutBtn').onclick = () => map?.zoomOut({ duration: 220 });
+  $('zoomInBtn').onclick = () => state.liveLocationGranted && map?.zoomIn({ duration: 220 });
+  $('zoomOutBtn').onclick = () => state.liveLocationGranted && map?.zoomOut({ duration: 220 });
   $('locateMeBtn').onclick = () => {
-    const c = state.pos ? [state.pos.lon, state.pos.lat] : DEFAULT_CENTER;
-    map?.easeTo({ center: c, zoom: 16.5, duration: 450 });
+    if (!state.liveLocationGranted || !state.pos) return;
+    map?.easeTo({ center: [state.pos.lon, state.pos.lat], zoom: 16.5, duration: 450 });
   };
   $('fitAllBtn').onclick = () => fitAllVisible(true);
 
@@ -1458,7 +1682,7 @@ async function init() {
     syncMapData();
   });
 
-  // Selected card actions
+  // Selected card actions + PNG upload slot
   $('cardCloseBtn').onclick = () => {
     state.selectedId = null;
     renderSelectedCard();
@@ -1466,6 +1690,14 @@ async function init() {
   };
   $('cardDeleteBtn').onclick = () => {
     if (state.selectedId) deleteOne(state.selectedId);
+  };
+  $('cardPhotoSlot').onclick = () => {
+    $('cardPngInput').value = '';
+    $('cardPngInput').click();
+  };
+  $('cardPngInput').onchange = (e) => {
+    const f = e.target.files?.[0];
+    if (f) attachPngToSelected(f);
   };
 
   // Demo studio dock actions
@@ -1525,7 +1757,6 @@ async function init() {
     if (mapBtn) return openMap({ demo: state.demoMode, focusId: mapBtn.dataset.mapId });
   });
 
-  // Tap on camera/sim view closes menu
   ['cam', 'sim'].forEach((id) => {
     $(id).addEventListener('click', () => {
       if (state.menuOpen) setMenu(false);

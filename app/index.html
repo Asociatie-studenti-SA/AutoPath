@@ -206,18 +206,37 @@
         </button>
       </div>
 
-      <!-- Empty map hint (only when 0 points and not in demo mode) -->
+      <!-- Live Location Required Lock Overlay (freezes & grays out map until live location is provided) -->
+      <div id="mapLocationLock" class="map-loc-lock" role="dialog" aria-labelledby="locLockTitle">
+        <div class="loc-lock-card">
+          <div class="loc-lock-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+          </div>
+          <h3 id="locLockTitle">Locație live necesară</h3>
+          <p id="locLockDesc">Harta este înghețată până când oferi acces la locația ta în timp real.</p>
+          <button id="requestLocBtn" class="btn btn-primary" type="button">Permite locația live</button>
+        </div>
+      </div>
+
+      <!-- Empty map hint (only when 0 points, unlocked, and not in demo mode) -->
       <div id="mapEmptyHint" class="map-empty" hidden>
-        <p>Niciun punct pe hartă încă.</p>
-        <button id="mapEmptyDemoBtn" class="btn btn-primary" type="button">Activează modul demo și plasează puncte</button>
+        <p>Niciun marcaj pe hartă încă.</p>
+        <button id="mapEmptyDemoBtn" class="btn btn-primary" type="button">Activează modul demo și plasează marcaje</button>
       </div>
 
       <!-- Bottom Stack: Selected Pin Card + Demo Waypoint Studio Dock (collision-free at all widths) -->
       <div class="map-bottom-stack">
         <article id="mapCard" class="map-card" aria-label="Detalii punct selectat" hidden>
-          <div class="map-card-media">
-            <img id="cardImg" src="" alt="Captură raport" width="136" height="90">
-          </div>
+          <button id="cardPhotoSlot" class="map-card-media" type="button" aria-label="Slot foto PNG deteriorare drum">
+            <img id="cardImg" src="" alt="Fotografie deteriorare drum" width="144" height="96" hidden>
+            <span id="cardEmptyPng" class="png-empty-slot">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="m21 15-4.5-4.5L9 18"/></svg>
+              <b>Slot foto (.png)</b>
+              <small>Fără captură cameră</small>
+            </span>
+          </button>
+          <input id="cardPngInput" type="file" accept="image/png" hidden>
+
           <div class="map-card-body">
             <div class="map-card-head">
               <span id="cardDot" class="cat-dot" aria-hidden="true"></span>
@@ -226,7 +245,6 @@
             <p id="cardTime" class="map-card-meta"></p>
             <p id="cardCoords" class="map-card-meta mono"></p>
             <div class="map-card-actions">
-              <a id="cardNavLink" class="btn btn-primary btn-sm" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Navighează</a>
               <button id="cardDeleteBtn" class="btn btn-secondary btn-sm" type="button">Șterge</button>
             </div>
           </div>
@@ -234,27 +252,27 @@
         </article>
 
         <!-- Demo Waypoint Placement Dock -->
-        <div id="demoDock" class="demo-dock" role="region" aria-label="Panou plasare puncte demo" hidden>
+        <div id="demoDock" class="demo-dock" role="region" aria-label="Panou plasare marcaje demo" hidden>
           <div class="demo-dock-top">
             <div class="demo-hint">
               <span class="demo-live-badge">Demo activ</span>
-              <span id="demoHintText">Atinge orice loc pe hartă pentru a plasa un punct · Trage un pin existent ca să-l muți</span>
+              <span id="demoHintText">Atinge un drum pentru a plasa un marcaj · Folosește WASD sau mouse-ul pentru deplasare</span>
             </div>
             <div class="demo-quick-btns">
-              <button id="demoBrushBtn" class="dock-pill" type="button" aria-pressed="false" title="Trage pe hartă pentru a înșira puncte automat pe traseu">
+              <button id="demoBrushBtn" class="dock-pill" type="button" aria-pressed="false" title="Trage pe un drum pentru a înșira marcaje automat">
                 <span>Trasează la tragere</span>
               </button>
-              <button id="demoRouteBtn" class="dock-pill" type="button" aria-pressed="true" title="Unește punctele în ordinea plasării">
+              <button id="demoRouteBtn" class="dock-pill" type="button" aria-pressed="true" title="Unește marcajele în ordinea plasării">
                 <span>Linie traseu</span>
               </button>
-              <button id="demoSeedBtn" class="dock-pill" type="button" title="Plasează automat 5 puncte demonstrative în zona vizibilă">
+              <button id="demoSeedBtn" class="dock-pill" type="button" title="Plasează automat 5 marcaje pe drumurile vizibile">
                 <span>+5 în zonă</span>
               </button>
-              <button id="demoUndoBtn" class="dock-pill" type="button" aria-label="Anulează ultimul punct">
+              <button id="demoUndoBtn" class="dock-pill" type="button" aria-label="Anulează ultimul marcaj">
                 <span>Anulează</span>
               </button>
               <button id="demoClearBtn" class="dock-pill dock-pill-danger" type="button">
-                <span>Șterge demo</span>
+                <span>Șterge marcaje</span>
               </button>
             </div>
           </div>
