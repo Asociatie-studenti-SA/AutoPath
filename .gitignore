@@ -8,6 +8,9 @@ android/
 
 # OS, editor & deploy metadata
 .vercel/
+app/.vercel/
+.env*
+app/.env*
 .DS_Store
 Thumbs.db
 *.log
