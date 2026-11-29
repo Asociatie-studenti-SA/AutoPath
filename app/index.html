@@ -71,8 +71,8 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>
           </span>
           <span class="mlc-text">
-            <b>Cum se folosește aplicația? · Ghid interactiv pas cu pas</b>
-            <small>Apasă aici și încearcă singur butoanele în 5 pași super simpli</small>
+            <b>Cum se folosește? · Ghid interactiv direct în aplicație</b>
+            <small>Te luăm de mână pas cu pas chiar prin butoanele reale ale aplicației</small>
           </span>
           <span class="mlc-arrow" aria-hidden="true">→</span>
         </button>
@@ -210,6 +210,10 @@
 
         <div id="mapFilters" class="map-filters" role="group" aria-label="Filtrare categorii"></div>
 
+        <button id="mapManualBtn" class="chip chip-btn" type="button" aria-label="Pornește ghidul pe hartă">
+          <span>Ghid</span>
+        </button>
+
         <button id="mapDrawerBtn" class="chip chip-btn" type="button" aria-label="Deschide lista și exportul">
           <span>Export / Listă</span>
         </button>
@@ -340,8 +344,12 @@
     </aside>
   </main>
 
-  <!-- Interactive Utilisation Manual Modal -->
-  <div id="manualModal" class="manual-modal" role="dialog" aria-modal="true" aria-labelledby="manualModalTitle" hidden></div>
+  <!-- Live In-App Interactive Spotlight Tour -->
+  <div id="tourLayer" class="tour-layer" hidden>
+    <div id="tourSpotlight" class="tour-spotlight" aria-hidden="true"></div>
+    <div id="tourPointer" class="tour-pointer" aria-hidden="true"></div>
+    <aside id="tourBubble" class="tour-bubble" role="dialog" aria-live="polite" aria-label="Ghid interactiv"></aside>
+  </div>
 
   <script src="app.js"></script>
   <script src="manual.js"></script>

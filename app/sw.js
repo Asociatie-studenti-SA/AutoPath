@@ -1,5 +1,5 @@
 // Offline-capable app shell: network-first with cache fallback so updates load cleanly.
-const CACHE = 'roadscan-v4';
+const CACHE = 'roadscan-v5';
 const SHELL = [
   './',
   './index.html',

@@ -80,6 +80,7 @@ const state = {
   hiddenCats: new Set(),
   selectedId: null,
 };
+window.roadscanState = state;
 
 /* ==========================================================================
    Storage (IndexedDB)
@@ -151,6 +152,7 @@ function buildMenu() {
 let autoCloseTimer;
 function armAutoClose() {
   clearTimeout(autoCloseTimer);
+  if (window.__tourActive) return;
   if (state.menuOpen) autoCloseTimer = setTimeout(() => setMenu(false), AUTO_CLOSE_MS);
 }
 
@@ -228,6 +230,7 @@ async function placeDemoWaypointOnRoad(lngLat, opts = {}) {
     if (!opts.silentReject) {
       showNotice('Marcajele pot fi plasate doar pe un drum.', '#ef4444');
       buzz([30, 30]);
+      window.dispatchEvent(new CustomEvent('rs:offroad'));
     }
     return null;
   }
