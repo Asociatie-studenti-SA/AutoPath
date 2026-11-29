@@ -1,0 +1,711 @@
+/* ==========================================================================
+   RoadScan — Interactive Utilisation Manual (Learn-by-Doing Sandbox)
+   Built on taste-skill tokens: crisp contrast, >=44px targets, zero clutter
+   ========================================================================== */
+
+.start-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.manual-launch-card {
+  width: 100%;
+  max-width: 540px;
+  min-height: 64px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line-strong);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  transition:
+    transform var(--m-out) var(--ease),
+    border-color var(--m-out) var(--ease),
+    background-color var(--m-out) var(--ease);
+}
+
+.mlc-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r-sm);
+  background: rgba(255, 184, 0, 0.14);
+  color: var(--p-action);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.mlc-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.mlc-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mlc-text b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--p-ink);
+}
+.mlc-text small {
+  font-size: 13px;
+  color: var(--p-muted);
+}
+
+.mlc-arrow {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--p-action);
+  transition: transform var(--m-out) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .manual-launch-card:hover {
+    background: var(--p-surface-elev);
+    border-color: var(--p-action);
+    transform: translateY(-2px);
+    transition-duration: var(--m-in);
+  }
+  .manual-launch-card:hover .mlc-arrow {
+    transform: translateX(3px);
+  }
+}
+.manual-launch-card:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+/* ==========================================================================
+   Modal Shell
+   ========================================================================== */
+.manual-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(8, 10, 14, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.manual-dialog {
+  width: min(1020px, 100%);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line-strong);
+  border-radius: var(--r-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+/* Header */
+.manual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--p-line);
+  background: #121720;
+  flex-wrap: wrap;
+}
+
+.manual-steps-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.m-step-pill {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--p-surface-elev);
+  border: 1px solid var(--p-line);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--p-muted);
+  transition: background-color var(--m-out) var(--ease), border-color var(--m-out) var(--ease), color var(--m-out) var(--ease);
+}
+
+.m-step-pill.is-current {
+  background: var(--p-action);
+  border-color: var(--p-action);
+  color: var(--p-action-ink);
+}
+
+.m-step-pill.is-done:not(.is-current) {
+  border-color: rgba(47, 191, 113, 0.55);
+  color: var(--c-ok);
+}
+
+.manual-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.m-lang-toggle {
+  display: inline-flex;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--p-line);
+  overflow: hidden;
+  background: var(--p-surface-elev);
+}
+.m-lang-btn {
+  min-width: 44px;
+  height: 44px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--p-muted);
+}
+.m-lang-btn.is-active {
+  background: var(--p-ink);
+  color: var(--p-bg);
+}
+
+/* Body Grid */
+.manual-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 24px;
+  padding: 24px;
+  align-items: stretch;
+}
+
+.manual-explain {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.m-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 184, 0, 0.14);
+  color: var(--p-action);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.manual-explain h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.3vw, 28px);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+}
+
+.m-simple-lead {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--p-ink);
+}
+
+.m-kid-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.m-kid-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: #11161f;
+  border: 1px solid var(--p-line);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.m-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--p-surface-elev);
+  border: 1px solid var(--p-line-strong);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--p-action);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+/* Coach live feedback box */
+.m-coach {
+  margin-top: auto;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: rgba(255, 184, 0, 0.1);
+  border: 1px solid rgba(255, 184, 0, 0.36);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.m-coach.is-success {
+  background: rgba(47, 191, 113, 0.12);
+  border-color: rgba(47, 191, 113, 0.45);
+}
+.m-coach.is-oops {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.m-coach-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--p-action);
+  flex: none;
+}
+.m-coach.is-success .m-coach-dot { background: var(--c-ok); }
+.m-coach.is-oops .m-coach-dot { background: var(--c-rec); }
+
+/* ==========================================================================
+   Interactive Toy Stage (Right Column)
+   ========================================================================== */
+.manual-toy {
+  background: #0f141c;
+  border: 1px solid var(--p-line);
+  border-radius: var(--r-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 360px;
+  position: relative;
+  overflow: hidden;
+}
+
+.toy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--p-muted);
+  margin-bottom: 12px;
+}
+
+/* Step 1 Toy: Two Big Mode Cards */
+.toy-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: auto 0;
+}
+
+.toy-mode-card {
+  padding: 16px;
+  border-radius: var(--r-md);
+  background: var(--p-surface);
+  border: 2px solid var(--p-line);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  min-height: 170px;
+  transition: transform var(--m-out) var(--ease), border-color var(--m-out) var(--ease), background-color var(--m-out) var(--ease);
+}
+.toy-mode-card.is-picked {
+  border-color: var(--p-action);
+  background: var(--p-surface-elev);
+}
+.toy-mode-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-sm);
+  background: rgba(255, 184, 0, 0.15);
+  color: var(--p-action);
+  display: grid;
+  place-items: center;
+}
+.toy-mode-icon svg { width: 24px; height: 24px; }
+.toy-mode-card b { font-size: 16px; }
+.toy-mode-card span { font-size: 14px; color: var(--p-muted); line-height: 1.4; }
+
+.toy-mode-flow {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--r-sm);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+/* Step 2 Toy: 1-2-3 Menu Simulator */
+.toy-road-stage {
+  position: relative;
+  flex: 1;
+  min-height: 260px;
+  border-radius: var(--r-sm);
+  background: linear-gradient(180deg, #1d2a3a 0%, #2a3748 45%, #2c313a 45%, #23272f 100%);
+  border: 1px solid var(--p-line);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px;
+}
+
+.toy-road-lines {
+  position: absolute;
+  inset: 45% 0 0 0;
+  pointer-events: none;
+}
+
+.toy-menu-sim {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.toy-sim-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toy-sim-conds {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.toy-cond-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--p-surface);
+  border: 2px solid var(--cc);
+  font-size: 13px;
+  font-weight: 600;
+}
+.toy-cond-btn:hover { background: var(--cc); color: #0d1015; }
+
+.toy-cat-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--p-surface);
+  border: 2px solid var(--cc);
+  color: var(--cc);
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.toy-cat-btn svg { width: 22px; height: 22px; }
+.toy-cat-btn.is-open { background: var(--cc); color: #0d1015; }
+
+.toy-fab-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--p-ink);
+  color: var(--p-bg);
+  font-size: 28px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  position: relative;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.toy-fab-btn.is-open {
+  background: var(--p-surface);
+  color: var(--p-ink);
+  border: 2px solid var(--p-line-strong);
+}
+
+.pulse-ring {
+  box-shadow: 0 0 0 4px rgba(255, 184, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+}
+
+.toy-toast-sim {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-left: 4px solid var(--c-ok);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+/* Step 3 Toy: Gray Locked Map -> Live Unlocked Map */
+.toy-lock-stage {
+  position: relative;
+  flex: 1;
+  min-height: 250px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  border: 1px solid var(--p-line);
+}
+.toy-lock-map {
+  width: 100%;
+  height: 100%;
+  min-height: 250px;
+  display: block;
+  transition: filter 260ms var(--ease);
+}
+.toy-lock-stage.is-locked .toy-lock-map {
+  filter: grayscale(1) brightness(0.38);
+}
+.toy-lock-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(13, 16, 21, 0.35);
+}
+.toy-lock-box {
+  background: var(--p-surface);
+  border: 1px solid var(--p-line-strong);
+  border-radius: var(--r-md);
+  padding: 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 300px;
+}
+.toy-lock-box p { margin: 0; font-size: 14px; color: var(--p-muted); }
+
+/* Step 4 Toy: Playable Road vs Grass + WASD */
+.toy-playmap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+.toy-playmap {
+  position: relative;
+  height: 205px;
+  border-radius: var(--r-sm);
+  background: #203324;
+  border: 1px solid var(--p-line);
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+}
+.toy-playmap svg.world {
+  position: absolute;
+  width: 720px;
+  height: 440px;
+  left: -120px;
+  top: -110px;
+  transition: transform 90ms linear;
+}
+.toy-playmap.shake {
+  animation: nopeShake 260ms ease-in-out;
+}
+@keyframes nopeShake {
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.toy-play-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wasd-pad {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(2, 44px);
+  gap: 4px;
+}
+.wasd-key {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-sm);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line-strong);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.wasd-key.is-lit, .wasd-key:active {
+  background: var(--p-action);
+  border-color: var(--p-action);
+  color: var(--p-action-ink);
+}
+
+.toy-mini-cats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.toy-mini-cat {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.toy-mini-cat.is-active {
+  border-color: var(--mc);
+  background: var(--p-surface-elev);
+}
+.toy-mini-cat i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+/* Step 5 Toy: PNG Slot + Clear + Export */
+.toy-card-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: auto 0;
+}
+.toy-wp-card {
+  background: var(--p-surface);
+  border: 1px solid var(--p-line-strong);
+  border-radius: var(--r-md);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.toy-png-slot {
+  width: 140px;
+  height: 94px;
+  border-radius: var(--r-sm);
+  background: #10151d;
+  border: 2px dashed var(--p-action);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  text-align: center;
+  flex: none;
+  overflow: hidden;
+}
+.toy-png-slot.has-img {
+  border-style: solid;
+  border-color: var(--c-ok);
+  padding: 0;
+}
+.toy-png-slot b { font-size: 13px; color: var(--p-action); }
+.toy-png-slot small { font-size: 12px; color: var(--p-muted); }
+
+.toy-export-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Footer */
+.manual-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--p-line);
+  background: #121720;
+}
+
+.manual-progress-txt {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--p-muted);
+}
+
+@media (max-width: 860px) {
+  .manual-modal {
+    align-items: start;
+  }
+  .manual-body {
+    grid-template-columns: 1fr;
+    padding: 16px;
+    gap: 16px;
+  }
+  .manual-toy {
+    min-height: 300px;
+  }
+  .toy-modes {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .manual-modal {
+    padding: 8px;
+  }
+  .start-bar-actions .btn span:not(.mono-pill) {
+    font-size: 13px;
+  }
+  .start-bar-actions .btn {
+    padding: 0 10px;
+  }
+  .toy-wp-card {
+    flex-wrap: wrap;
+  }
+}

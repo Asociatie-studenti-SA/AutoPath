@@ -1,10 +1,12 @@
 // Offline-capable app shell: network-first with cache fallback so updates load cleanly.
-const CACHE = 'roadscan-v3';
+const CACHE = 'roadscan-v4';
 const SHELL = [
   './',
   './index.html',
   './app.css',
+  './manual.css',
   './app.js',
+  './manual.js',
   './vendor/maplibre-gl.css',
   './vendor/maplibre-gl.js',
   './manifest.webmanifest',

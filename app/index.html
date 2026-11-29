@@ -23,6 +23,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400..700&family=Chivo+Mono:wght@400..500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="manual.css">
   <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700);</script>
 </head>
 <body>
@@ -36,6 +37,10 @@
         <span class="brand-name">RoadScan</span>
       </div>
       <div class="start-bar-actions">
+        <button id="manualTopBtn" class="btn btn-secondary btn-compact" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>
+          <span>Manual utilizare</span>
+        </button>
         <button id="startMapQuickBtn" class="btn btn-secondary btn-compact" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/></svg>
           <span>Deschide harta</span>
@@ -60,6 +65,17 @@
             <span>Mod demo pe hartă</span>
           </button>
         </div>
+
+        <button id="manualHeroBtn" class="manual-launch-card" type="button">
+          <span class="mlc-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>
+          </span>
+          <span class="mlc-text">
+            <b>Cum se folosește aplicația? · Ghid interactiv pas cu pas</b>
+            <small>Apasă aici și încearcă singur butoanele în 5 pași super simpli</small>
+          </span>
+          <span class="mlc-arrow" aria-hidden="true">→</span>
+        </button>
 
         <div class="start-subactions">
           <button id="demoSimBtn" class="text-link" type="button">Pornește simularea video (fără cameră)</button>
@@ -144,6 +160,11 @@
       <span id="simBadge" class="chip chip-sim" hidden>Simulare video</span>
 
       <div class="spacer"></div>
+
+      <button id="hudManualBtn" class="chip chip-btn" type="button" aria-label="Deschide manualul de utilizare">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.5 2.5 0 0 1 4.8.8c0 1.6-2.3 2.1-2.3 3.5"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>
+        <span>Ghid</span>
+      </button>
 
       <button id="hudDemoBtn" class="chip chip-btn chip-demo" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><path d="M12 6.5v5M9.5 9h5"/></svg>
@@ -319,6 +340,10 @@
     </aside>
   </main>
 
+  <!-- Interactive Utilisation Manual Modal -->
+  <div id="manualModal" class="manual-modal" role="dialog" aria-modal="true" aria-labelledby="manualModalTitle" hidden></div>
+
   <script src="app.js"></script>
+  <script src="manual.js"></script>
 </body>
 </html>
